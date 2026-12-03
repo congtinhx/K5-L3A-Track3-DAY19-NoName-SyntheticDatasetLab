@@ -1,0 +1,23 @@
+{
+  "k_runs_per_task": 8,
+  "tasks": 50,
+  "runs_total": 400,
+  "runs_pass": 114,
+  "runs_fail": 286,
+  "pass_rate": 0.285,
+  "tasks_all_pass": 0,
+  "tasks_all_fail": 10,
+  "tasks_mixed": 40,
+  "mixed_expected_by_formula_1-p^k-(1-p)^k": 0.9317,
+  "fail_reasons": {
+    "order": 173,
+    "double_booked": 63,
+    "person_busy": 50
+  },
+  "policy": "greedy-random-v1 (baseline, không phải LLM)",
+  "seed_start": 1000,
+  "n_tasks_requested": 50,
+  "kept_unique": 92,
+  "dpo_pairs": 40,
+  "call_errors": 0
+}
