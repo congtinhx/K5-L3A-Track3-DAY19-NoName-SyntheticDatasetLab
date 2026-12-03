@@ -2,16 +2,15 @@
 
 **Task.** Cho 4–6 cuộc họp (mỗi cuộc dài 1 giờ, 2–3 người dự), 3–5 khung giờ, người bận một số giờ, và 1–3 ràng buộc "Mi phải trước Mj". Model trả về **một object JSON** `{"M1": 8, ...}`. Đây là bài toán thoả ràng buộc nên **code tự chấm được hoàn toàn**: không cần người đọc. Lý do chọn: xếp lịch là việc thật, đáp án kiểm được tuyệt đối, và độ khó chỉnh được (số cuộc họp, số giờ, số ràng buộc).
 
-> ⚠️ **Phải đọc trước:** dataset trong `data/` được sinh bởi **policy baseline `greedy-random-v1`, KHÔNG phải LLM**. Lý do: máy làm bài không gọi được model nào (không có API key, không có Ollama, mạng chặn PyPI/HuggingFace). Đường chạy LLM (`LLMPolicy`, gọi endpoint OpenAI-compatible) đã viết sẵn nhưng **chưa chạy**, nên README này **không có số liệu nào của LLM**.
+**Model đã chạy:** Qwen2.5-1.5B-Instruct và Qwen2.5-3B-Instruct, chạy trên Google Colab (GPU Tesla T4), mỗi model 20 task × 4 lượt. Ngoài ra có một policy baseline không phải LLM (`greedy-random`), chạy 50 task × 8 lượt, dùng để kiểm thử pipeline.
 
-## Chạy lại (Python ≥ 3.10, chỉ dùng thư viện chuẩn)
+## Chạy lại
 ```bash
 python test_env.py          # 200 task: tái lập theo seed, lời giải tham chiếu đều PASS
 python redteam.py           # bảng tự tấn công verifier + fuzz đối chiếu oracle
-python generate.py          # sinh lại data/ (50 task × 8 lượt, seed 1000–1049, policy-seed 42)
-python recount.py data      # chấm lại từ đầu và đếm độc lập
-# Với LLM (chưa chạy): ollama pull qwen2.5:1.5b && python generate.py --policy llm --n-tasks 10 --k 4 --out data_llm
-#   (đổi model/endpoint bằng biến môi trường LLM_MODEL, LLM_BASE_URL, LLM_API_KEY)
+python recount.py data_llm_qwen3b   # chấm lại từ đầu + đếm độc lập (thay thư mục để đếm bộ khác)
+python run_hf.py --model Qwen/Qwen2.5-3B-Instruct --out data_llm_qwen3b   # cần GPU (đã chạy trên Colab T4)
+python generate.py          # baseline, 50 task × 8 lượt, chỉ dùng thư viện chuẩn
 ```
 
 ## Environment (`env.py`)
@@ -20,42 +19,42 @@ python recount.py data      # chấm lại từ đầu và đếm độc lập
 ## Verifier (`verifier.py`): PASS/FAIL kèm lý do
 Câu trả lời phải chứa đúng 1 object JSON (cho phép chữ hoặc ```json``` bao quanh), không trùng khoá, tập khoá đúng bằng tập cuộc họp, giá trị là `int` thật nằm trong giờ cho phép. Không ai được xếp vào giờ mình bận, không ai dự 2 cuộc cùng giờ, và thứ tự trước/sau phải đúng.
 
-## Tự lừa verifier (`redteam.py`, 20 task, seed 1–20)
-Bản verifier đầu tiên (`verifier_v0`: regex lấy `{...}`, chỉ kiểm những khoá **có mặt**, so giờ bằng `in`) **bị lừa 6/9 kiểu tấn công**:
+## Tự lừa verifier (`redteam.py`, 20 task)
+Bản verifier đầu tiên (`verifier_v0`: regex lấy `{...}`, chỉ kiểm những khoá **có mặt**, so giờ bằng `in`) **bị lừa 6/9 kiểu tấn công**. Mỗi kiểu dưới đây được v0 cho PASS 20/20 task, còn bản cuối cho PASS 0/20: `{}` rỗng · chỉ trả 1 cuộc · bỏ cuộc khó nhất · giờ dạng float `9.0` (vì `9.0 in [8,9]` là True) · trùng khoá, giá trị sai trước, đúng sau · thêm khoá lạ. Ba kiểu còn lại (2 JSON, chuỗi `"9"`, `true`) thì cả hai bản đều chặn. Lời giải đúng (kể cả khi bọc trong ```json```) thì cả hai bản đều cho PASS 20/20.
 
-| Tấn công của "model lười" | v0 cho PASS | Bản cuối cho PASS |
-|---|---|---|
-| `{}` rỗng · chỉ trả 1 cuộc · bỏ cuộc khó nhất | 20/20 mỗi loại | 0/20 |
-| giờ dạng float `9.0` (vì `9.0 in [8,9,10]` là True) | 20/20 | 0/20 |
-| trùng khoá: giá trị sai trước, đúng sau (json giữ giá trị cuối) | 20/20 | 0/20 |
-| thêm khoá lạ `"note"` | 20/20 | 0/20 |
-| 2 JSON (sai rồi đúng) · giờ dạng chuỗi `"9"` · `true` thay số | 0/20 | 0/20 |
-| *đối chứng:* lời giải đúng · lời giải đúng trong ```json``` + chữ | 20/20 | 20/20 |
+**Cách vá:** kiểm tập khoá bằng nhau, `type(x) is int`, dùng `object_pairs_hook` để bắt trùng khoá, và đếm đúng 1 object JSON. **Fuzz:** chấm 3000 lịch (954 trong đó là lời giải thật) và so với một oracle viết riêng: **lệch 0**.
 
-**Cách vá:** kiểm tập khoá bằng nhau, `type(x) is int` (chặn cả float lẫn bool), `object_pairs_hook` để bắt trùng khoá, và đếm đúng 1 object JSON. **Fuzz:** chấm 3000 lịch (954 trong đó là lời giải thật) và so với một oracle viết riêng (kiểm theo từng người, không gọi verifier): **lệch 0**. Lưu ý: tấn công "2 JSON" bị v0 chặn là nhờ may, vì regex tham lam nuốt cả hai object thành chuỗi không parse được, chứ không phải do v0 có quy tắc cho trường hợp này.
+**LLM thật đã "lừa" v0 ngoài thực tế:** trong 73 output FAIL của Qwen-3B, **8 output thiếu cuộc họp sẽ được v0 cho PASS**. Khi đó v0 cho PASS 15 lượt thay vì 7, tức hơn một nửa số lượt được giữ là sai. Qwen-3B cũng **tự sinh ra 1 output trùng khoá** (`"M5": 9, ... "M5": 9`), đúng kiểu tấn công A5 đã giả lập. Ngược lại, 79/80 output của Qwen-1.5B bọc JSON trong ```json```, cho thấy quyết định cho phép code fence là hợp lý.
 
-## Dataset (`data/`), policy baseline, 50 task × 8 lượt
-| | số |
-|---|---|
-| Lượt sinh | **400** (PASS 114, FAIL 286, pass rate p = 0.285) |
-| Giữ lại `kept.jsonl` (PASS, đã khử trùng lịch giống nhau trong cùng task) | **92** (bỏ 22 bản trùng) |
-| Bị loại `rejected.jsonl` | 286: sai thứ tự 173 · trùng người 63 · người bận 50 |
-| Task có cả PASS lẫn FAIL / toàn FAIL / toàn PASS | 40 / 10 / 0 |
-| Cặp DPO `pairs.jsonl` (PASS vs FAIL cùng task) | 40 |
+## Dataset
 
-`recount.py` sinh lại task từ seed và **chấm lại cả 400 output**: số đếm khớp, lệch verdict = 0.
+| | Qwen2.5-1.5B | Qwen2.5-3B | baseline greedy-random |
+|---|---|---|---|
+| Task × lượt | 20 × 4 = 80 | 20 × 4 = 80 | 50 × 8 = 400 |
+| PASS (pass rate p) | 4 (0.050) | 7 (0.0875) | 114 (0.285) |
+| Giữ lại `kept.jsonl` (đã khử trùng) | **3** | **6** | 92 |
+| Task toàn PASS / có cả hai / toàn FAIL | 0 / 3 / 17 | 1 / 3 / 16 | 0 / 40 / 10 |
+| Cặp DPO `pairs.jsonl` | 3 | 3 | 40 |
+| Lý do FAIL | busy 54 · order 11 · double 5 · bad_slot 4 · missing 2 | busy 43 · missing 17 · double 10 · bad_slot 1 · dup_key 1 · order 1 | order 173 · double 63 · busy 50 |
 
-Ví dụ bị loại:
-- `sched-1000 {"M1": 8, "M2": 8, ...}` → `double_booked: ['Khoa'] dự cả M1 và M2 lúc 8h`
-- `sched-1000 {"M1": 11, ...}` → `person_busy: Chi bận lúc 11h nhưng phải dự M1`
-- `sched-1001 {..., "M5": 8, "M6": 8}` → `order: M5(8h) phải trước M6(8h)`
+Thư mục: `data_llm_qwen1.5b/`, `data_llm_qwen3b/`, `data/` (baseline). Cả 3 bộ đều đã được `recount.py` chấm lại từng output: **lệch verdict = 0**, số giữ lại khớp với số dòng của `kept.jsonl`.
 
-**Đọc số:** công thức `1 − pᵏ − (1 − p)ᵏ` với p = 0.285, k = 8 dự đoán khoảng 93% task có cả PASS lẫn FAIL, nhưng thực tế chỉ có 80% (40/50). Lý do là p không đồng đều giữa các task: 10 task toàn FAIL đều có ít lời giải (1–6 lời giải, riêng một task có 36) và có ràng buộc thứ tự mà baseline bỏ qua. Vì `test_env.py` đã xác nhận mọi task đều giải được, nên lỗi nằm ở policy chứ không nằm ở task.
+Ví dụ bị loại (output thật của LLM):
+- 3B, `sched-1004`: `{"M3": 8, "M4": 9, "M6": 10, "M5": 11}` → `missing_meeting: thiếu ['M1', 'M2']`
+- 3B, `sched-1004`: `{"M5": 9, ..., "M5": 9, "M6": 10}` → `duplicate_key: khoá M5 xuất hiện hai lần`
+- 1.5B, `sched-1001`: `{..., "M6": 7}` → `bad_slot: M6=7 ngoài giờ cho phép [8, 9, 10, 11]`
+- 1.5B, `sched-1000`: `{"M1": 8, "M2": 9, "M3": 10, "M4": 11}` → `person_busy: Dung bận lúc 10h nhưng phải dự M3`
+
+**Đọc số:**
+- Hai model nhỏ thường không xếp lịch mà chỉ điền giờ tăng dần 8, 9, 10…. Điều này xảy ra ở 41/80 lượt của 1.5B và 7/80 lượt của 3B.
+- Các task có PASS phần lớn là task nhiều lời giải (task 1007 có 47 lời giải, 3B đúng 4/4 lượt).
+- Với p khoảng 0.05–0.09, độ khó hiện tại **quá cao** cho model ≤ 3B: 80–85% task toàn FAIL, nên không có tín hiệu để lọc. Với k = 4, công thức `1 − pᵏ − (1 − p)ᵏ` dự đoán 0.19 (1.5B) và 0.31 (3B), còn thực tế đều là 3/20 = 0.15. Lý do là p rất không đồng đều giữa các task.
+- Baseline (cùng 20 task, p = 0.325) chỉ cho thấy pipeline chạy đúng. Nó **không** phải dữ liệu của model.
 
 ## Giới hạn / còn thiếu
-- **Không có dữ liệu LLM.** Phân bố lỗi ở trên là lỗi của baseline (nó bỏ qua ràng buộc thứ tự theo thiết kế). Một LLM thật sẽ có thêm lỗi định dạng (`no_json`, `bad_type`, `missing_meeting`...). Verifier đã có nhánh cho các lỗi này nhưng chưa gặp trong dữ liệu thật.
-- Câu trả lời trong `kept.jsonl` là JSON thuần, không có lời giải thích từng bước, nên dùng cho SFT "trả lời ngắn" chứ chưa dạy được cách suy luận.
-- Phạm vi hẹp: chỉ có 6 tên người, các cuộc họp dài đúng 1 giờ, tối đa 6 cuộc họp × 5 giờ, đề viết theo một mẫu tiếng Việt cố định. Chưa đo độ đa dạng của đề, và chưa train thử.
-- Verifier chấp nhận chữ bao quanh JSON. Đây là quyết định có chủ ý (khoan dung về định dạng), nhưng có thể không phù hợp nếu cần output máy-đọc-thuần.
+- **Dataset LLM rất nhỏ:** chỉ giữ được 3 + 6 = 9 mẫu, từ 20 task mỗi model. Bước tiếp theo nên giảm độ khó (ít cuộc họp hơn, bỏ ràng buộc thứ tự), hoặc dùng model 7B, hoặc cho model suy nghĩ trước rồi mới in JSON, để đưa p lên khoảng 0.3–0.7.
+- Chạy lại LLM sẽ không ra đúng từng output (sampling trên GPU). Phần tái lập chính xác là việc chấm và đếm từ `all_runs.jsonl`.
+- Phạm vi hẹp: chỉ có 6 tên người, các cuộc họp dài đúng 1 giờ, đề viết theo một mẫu tiếng Việt cố định. Chưa đo độ đa dạng, và chưa train thử.
+- Lần chạy LLM đầu tiên trên Colab lỗi 80/80 lượt do bug ở cách gọi `apply_chat_template`. Lỗi này được ghi là `call_errors`, không tính là FAIL. Sau khi sửa (bản trong `run_hf.py`), bộ dữ liệu được sinh lại từ đầu.
 
-*Dùng công cụ AI:* code và README được viết với sự hỗ trợ của Claude (Anthropic). Mọi số liệu trong README đều lấy từ việc chạy các lệnh ở trên.
+*Dùng công cụ AI:* code, README và việc điều khiển Colab được làm với sự hỗ trợ của Claude (Anthropic). Mọi số liệu đều lấy từ việc chạy các lệnh ở trên.

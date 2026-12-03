@@ -1,0 +1,25 @@
+{
+  "k_runs_per_task": 4,
+  "tasks": 20,
+  "runs_total": 80,
+  "runs_pass": 4,
+  "runs_fail": 76,
+  "pass_rate": 0.05,
+  "tasks_all_pass": 0,
+  "tasks_all_fail": 17,
+  "tasks_mixed": 3,
+  "mixed_expected_by_formula_1-p^k-(1-p)^k": 0.1855,
+  "fail_reasons": {
+    "person_busy": 54,
+    "order": 11,
+    "double_booked": 5,
+    "bad_slot": 4,
+    "missing_meeting": 2
+  },
+  "policy": "hf:Qwen/Qwen2.5-1.5B-Instruct sample T=0.8 top_p=0.95 max_new_tokens=256 torch_seed=0",
+  "seed_start": 1000,
+  "n_tasks_requested": 20,
+  "kept_unique": 3,
+  "dpo_pairs": 3,
+  "call_errors": 0
+}

@@ -46,12 +46,14 @@ Task làm gì và verifier kiểm điều kiện nào. Ca đã thử lừa: veri
 - Task: xếp 4–6 cuộc họp vào 3–5 khung giờ; mọi task được brute-force kiểm là giải được (`lab19/env.py`).
 - Verifier (`lab19/verifier.py`): đúng 1 JSON, không trùng khoá, đủ và không thừa cuộc họp, giờ là int hợp lệ, không ai bận, không ai trùng giờ, đúng thứ tự.
 - Thử lừa (`lab19/redteam.py`): bản v0 bị lừa 6/9 kiểu (`{}` rỗng, thiếu khoá, float `9.0`, trùng khoá, khoá thừa...) → vá → bản cuối 0/9; fuzz 3000 lịch so với oracle độc lập: lệch 0.
-- Dataset (policy baseline greedy-random, **không phải LLM**): sinh 400, PASS 114, giữ 92 (sau khử trùng), loại 286 (order 173, double_booked 63, person_busy 50).
+- Dataset LLM (Google Colab, GPU T4, `lab19/run_hf.py`), mỗi model 20 task × 4 lượt: Qwen2.5-1.5B sinh 80, PASS 4, giữ 3, loại 76; Qwen2.5-3B sinh 80, PASS 7, giữ 6, loại 73 (person_busy 43, missing_meeting 17, double_booked 10...). Với LLM thật, verifier v0 sẽ cho lọt 8 output thiếu cuộc họp của 3B.
+- Baseline greedy-random (không phải LLM, để kiểm pipeline): sinh 400, PASS 114, giữ 92, loại 286.
 - Dùng AI coding assistant: Claude (Anthropic) hỗ trợ viết code và README.
 
 ### Bằng chứng
 
 Đường dẫn file hoặc mã commit. Một lệnh hoặc một lần chạy người khác tính lại được (số sinh, số giữ, số loại). Phần chưa chạy: ghi đúng tình trạng trong mục này và trong README.
 
-- `cd lab19 && python generate.py && python recount.py data` → `runs=400 pass=114 fail=286`, `unique_pass_recounted=92`, `verdict_mismatch_on_regrade=0`.
-- Chưa chạy: sinh dữ liệu bằng LLM (`python generate.py --policy llm`), vì máy không có model/API key.
+- `cd lab19 && python recount.py data_llm_qwen3b` → `runs=80 pass=7 fail=73`, `unique_pass_recounted=6`, `verdict_mismatch_on_regrade=0` (tương tự `data_llm_qwen1.5b`: 80/4/76/3; `data`: 400/114/286/92).
+- Notebook Colab đã chạy: https://colab.research.google.com/drive/1MBtDZILlCh9KSL3ZQbNMIuCyIPjeKvwH
+- Giới hạn: model ≤ 3B có pass rate 5–9% nên dataset LLM rất nhỏ (9 mẫu); ghi rõ trong README.
